@@ -1,8 +1,13 @@
 import type { Task, TaskUpdate } from '../types/task';
 
+export class TaskNotFoundError extends Error {}
+
 async function request(path: string, init?: RequestInit) {
   const response = await fetch(`/api/tasks${path}`, init);
   if (response.ok) return response;
+  if (response.status === 404 && (init?.method === 'PATCH' || init?.method === 'DELETE')) {
+    throw new TaskNotFoundError('Задача уже удалена.');
+  }
 
   const body: { message?: unknown } | null = await response.json().catch(() => null);
   const message = Array.isArray(body?.message) ? body.message[0] : body?.message;

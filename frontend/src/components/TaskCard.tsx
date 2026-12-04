@@ -1,14 +1,15 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { errorMessage, tasksApi } from '../api/tasks';
+import { errorMessage, TaskNotFoundError, tasksApi } from '../api/tasks';
 import type { Task, TaskUpdate } from '../types/task';
 
 type Props = {
   task: Task;
   onUpdated: (task: Task) => void;
   onDeleted: (task: Task) => void;
+  onMissing: (task: Task) => void;
 };
 
-export function TaskCard({ task, onUpdated, onDeleted }: Props) {
+export function TaskCard({ task, onUpdated, onDeleted, onMissing }: Props) {
   const id = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
@@ -33,7 +34,8 @@ export function TaskCard({ task, onUpdated, onDeleted }: Props) {
       onSuccess?.();
       onUpdated(updatedTask);
     } catch (error) {
-      setError(errorMessage(error, 'Не удалось сохранить задачу.'));
+      if (error instanceof TaskNotFoundError) onMissing(task);
+      else setError(errorMessage(error, 'Не удалось сохранить задачу.'));
     } finally {
       setPending(false);
     }
@@ -66,7 +68,12 @@ export function TaskCard({ task, onUpdated, onDeleted }: Props) {
       dialogRef.current?.close();
       onDeleted(task);
     } catch (error) {
-      setDeleteError(errorMessage(error, 'Не удалось удалить задачу.'));
+      if (error instanceof TaskNotFoundError) {
+        dialogRef.current?.close();
+        onMissing(task);
+      } else {
+        setDeleteError(errorMessage(error, 'Не удалось удалить задачу.'));
+      }
     } finally {
       setPending(false);
     }

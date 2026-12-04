@@ -21,21 +21,27 @@ export function App() {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [filter, setFilter] = useState<TaskFilter>('all');
   const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
+  const [refreshing, setRefreshing] = useState(true);
   const [announcement, setAnnouncement] = useState('');
 
   useEffect(() => {
+    if (!refreshing) return;
     const controller = new AbortController();
     tasksApi.list(controller.signal).then(
       (loadedTasks) => {
-        if (!controller.signal.aborted) setTasks(loadedTasks);
+        if (controller.signal.aborted) return;
+        setRefreshing(false);
+        setTasks(loadedTasks);
       },
       (error: unknown) => {
-        if (!controller.signal.aborted) setError(errorMessage(error, 'Не удалось загрузить задачи.'));
+        if (controller.signal.aborted) return;
+        setRefreshing(false);
+        setError(errorMessage(error, 'Не удалось загрузить задачи.'));
       },
     );
     return () => controller.abort();
-  }, [retry]);
+    // Restart an outstanding read if another write changes the local list.
+  }, [refreshing, tasks]);
 
   const total = tasks?.length ?? 0;
   const completed = tasks?.filter((task) => task.completed).length ?? 0;
@@ -59,6 +65,12 @@ export function App() {
     setTasks((current) => current?.filter((task) => task.id !== deletedTask.id) ?? null);
     setAnnouncement(`Задача «${deletedTask.title}» удалена.`);
     headingRef.current?.focus({ preventScroll: true });
+  }
+
+  function handleMissing(task: Task) {
+    deleteTask(task);
+    setError('');
+    setRefreshing(true);
   }
 
   return (
@@ -93,17 +105,18 @@ export function App() {
                 <p className="error" role="alert">{error}</p>
                 <button className="button secondary-button" type="button" onClick={() => {
                   setError('');
-                  setRetry((current) => current + 1);
+                  setRefreshing(true);
                 }}>Повторить</button>
               </div>
-            ) : tasks === null ? (
-              <p className="list-message" role="status">Загружаем задачи…</p>
+            ) : null}
+            {tasks === null ? (
+              !error && <p className="list-message" role="status">Загружаем задачи…</p>
             ) : visibleTasks.length === 0 ? (
               <p className="list-message">{activeFilter?.empty}</p>
             ) : (
               <ul className="task-list">
                 {visibleTasks.map((task) => (
-                  <TaskCard key={task.id} task={task} onUpdated={updateTask} onDeleted={deleteTask} />
+                  <TaskCard key={task.id} task={task} onUpdated={updateTask} onDeleted={deleteTask} onMissing={handleMissing} />
                 ))}
               </ul>
             )}
