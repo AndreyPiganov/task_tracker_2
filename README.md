@@ -25,3 +25,9 @@ docker compose up --build --wait
 | `frontend/` | Интерфейс на React 19 и TypeScript. Vite собирает его для браузера. |
 | `backend/` | REST API на NestJS 11 и Node.js 24. Prisma 7 сохраняет задачи в PostgreSQL 17. |
 | `infra/` | Nginx направляет запросы к `/api/` в бэкенд, а остальные — на фронтенд. |
+
+Frontend - React, Typescript.
+
+Backend - Node.js, Nest.js, Typescript, Prisma.
+
+Infra - nginx, PostgreSQL, Docker.
