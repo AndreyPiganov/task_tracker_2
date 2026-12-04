@@ -21,27 +21,41 @@ export function App() {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [filter, setFilter] = useState<TaskFilter>('all');
   const [error, setError] = useState('');
-  const [refreshing, setRefreshing] = useState(true);
+  const [refreshRequest, setRefreshRequest] = useState<number | null>(0);
   const [announcement, setAnnouncement] = useState('');
 
+  function refreshTasks() {
+    setError('');
+    setRefreshRequest((previous) => (previous ?? 0) + 1);
+  }
+
   useEffect(() => {
-    if (!refreshing) return;
+    function onVisibilityChange() {
+      if (document.visibilityState === 'visible') refreshTasks();
+    }
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  useEffect(() => {
+    if (refreshRequest === null) return;
     const controller = new AbortController();
     tasksApi.list(controller.signal).then(
       (loadedTasks) => {
         if (controller.signal.aborted) return;
-        setRefreshing(false);
+        setRefreshRequest(null);
         setTasks(loadedTasks);
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
-        setRefreshing(false);
+        setRefreshRequest(null);
         setError(errorMessage(error, 'Не удалось загрузить задачи.'));
       },
     );
     return () => controller.abort();
     // Restart an outstanding read if another write changes the local list.
-  }, [refreshing, tasks]);
+  }, [refreshRequest, tasks]);
 
   const total = tasks?.length ?? 0;
   const completed = tasks?.filter((task) => task.completed).length ?? 0;
@@ -50,7 +64,7 @@ export function App() {
   const activeFilter = filters.find(({ value }) => value === filter);
 
   function createTask(task: Task) {
-    setTasks((current) => [task, ...(current ?? [])]);
+    setTasks((current) => [task, ...(current ?? []).filter(({ id }) => id !== task.id)]);
     setFilter((current) => current === 'completed' ? 'active' : current);
     setAnnouncement(`Добавлена задача «${task.title}».`);
   }
@@ -69,8 +83,7 @@ export function App() {
 
   function handleMissing(task: Task) {
     deleteTask(task);
-    setError('');
-    setRefreshing(true);
+    refreshTasks();
   }
 
   return (
@@ -103,10 +116,7 @@ export function App() {
             {error ? (
               <div className="list-message">
                 <p className="error" role="alert">{error}</p>
-                <button className="button secondary-button" type="button" onClick={() => {
-                  setError('');
-                  setRefreshing(true);
-                }}>Повторить</button>
+                <button className="button secondary-button" type="button" onClick={refreshTasks}>Повторить</button>
               </div>
             ) : null}
             {tasks === null ? (
